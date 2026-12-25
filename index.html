@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>低空经济知识流动地图</title>
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  body{overflow:auto}
+  .hero{min-height:100vh; display:flex; flex-direction:column;
+    background:radial-gradient(1100px 620px at 68% 38%, #0B2033 0%, #060E18 58%, #03080D 100%);}
+  .topbar{background:transparent; border-bottom:1px solid var(--line)}
+  .inner{width:min(1080px,88vw); margin:0 auto; flex:1; display:flex; flex-direction:column; justify-content:center; padding:56px 0 40px}
+  .kicker{font-size:11px; letter-spacing:3px; color:var(--cyan); margin-bottom:16px}
+  h1{font-size:34px; line-height:1.4; margin:0 0 14px; letter-spacing:1px; font-weight:600}
+  h1 em{font-style:normal; color:var(--cyan-2)}
+  .lede{font-size:13px; line-height:2.05; color:var(--ink-2); max-width:660px; margin:0 0 34px}
+  .nums{display:flex; gap:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+    padding:16px 0; margin-bottom:38px; flex-wrap:wrap}
+  .nums div{flex:1; min-width:130px; padding:0 18px; border-left:1px solid var(--line)}
+  .nums div:first-child{border-left:0; padding-left:0}
+  .nums b{display:block; font-size:22px; color:var(--cyan-2); font-variant-numeric:tabular-nums; font-weight:600; letter-spacing:.5px}
+  .nums span{font-size:10.5px; color:var(--ink-3); letter-spacing:.8px}
+  .cards{display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px}
+  .card{display:block; padding:20px 20px 18px; border:1px solid var(--line); border-radius:6px;
+    background:linear-gradient(160deg, rgba(14,36,54,.55), rgba(7,17,26,.35));
+    transition:.18s; position:relative; overflow:hidden}
+  .card:hover{border-color:var(--line-2); transform:translateY(-2px);
+    box-shadow:0 12px 34px rgba(0,0,0,.45)}
+  .card:hover .arrow{color:var(--cyan)}
+  .card .no{font-size:10px; color:var(--ink-3); letter-spacing:2px; margin-bottom:12px}
+  .card h3{font-size:15px; margin:0 0 9px; letter-spacing:.5px}
+  .card p{font-size:11.5px; line-height:1.85; color:var(--ink-2); margin:0 0 16px; min-height:62px}
+  .arrow{font-size:11px; color:var(--ink-3); letter-spacing:1px; transition:.15s}
+  .card.soon{opacity:.42; cursor:not-allowed}
+  .card.soon:hover{transform:none; box-shadow:none; border-color:var(--line)}
+  .foot{font-size:9.5px; color:var(--ink-3); line-height:1.8; margin-top:30px; max-width:720px}
+  @media (max-width:900px){ .cards{grid-template-columns:1fr} h1{font-size:26px} }
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="topbar">
+    <div class="brand"><i></i>低空经济知识流动<small>PATENT CITATION ATLAS</small></div>
+    <div class="right">专利引用网络 · 中国 · 2000–2024</div>
+  </div>
+
+  <div class="inner">
+    <div class="kicker">LOW-ALTITUDE ECONOMY · KNOWLEDGE FLOW</div>
+    <h1>一件专利引用另一件专利，<br>知识就这样<em>在地图上流动</em>。</h1>
+    <p class="lede">
+      数据来自 469,291 件低空经济专利的引用关系。三个视图回答三种问题：
+      一条引用的两端究竟落在哪两件专利上（引用连线），
+      哪些城市或省份被引用得最多（强度色块），
+      知识在 31 个技术环节之间往哪个方向流（环节矩阵）。
+    </p>
+
+    <div class="nums">
+      <div><b>155,767</b><span>可定位引用边</span></div>
+      <div><b>113,359</b><span>带坐标专利点</span></div>
+      <div><b>367</b><span>覆盖地级市</span></div>
+      <div><b>4 / 31 / 69</b><span>大类 / 环节 / 主题</span></div>
+    </div>
+
+    <div class="cards">
+      <a class="card" href="flow.html">
+        <div class="no">VIEW 01</div>
+        <h3>引用连线</h3>
+        <p>从一件专利的地址，连到被它引用的那件专利的地址。点对点，不是城市中心对城市中心。</p>
+        <div class="arrow">进入 →</div>
+      </a>
+      <a class="card" href="density.html">
+        <div class="no">VIEW 02</div>
+        <h3>强度色块</h3>
+        <p>城市或省份按被引强度填色，叠加汇总后的城际流量。色块可一键隐藏，只留流动。</p>
+        <div class="arrow">进入 →</div>
+      </a>
+      <a class="card" href="matrix.html">
+        <div class="no">VIEW 03</div>
+        <h3>环节矩阵</h3>
+        <p>31×31 技术环节之间的引用矩阵，看知识在技术链条上的上下游流动，行是输出方、列是接收方。</p>
+        <div class="arrow">进入 →</div>
+      </a>
+    </div>
+
+    <div class="foot">
+      口径：以第一申请人地址解析经纬度；时间取施引专利申请年；仅统计两端都能定位到地级市的样本内引用
+      （占全部引用的 73.0%）。边界数据仅供学术用途，正式发表请以自然资源部标准地图为准。
+    </div>
+  </div>
+</div>
+</body>
+</html>

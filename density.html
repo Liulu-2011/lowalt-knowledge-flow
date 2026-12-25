@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>强度色块 · 低空经济知识流动</title>
+<link rel="stylesheet" href="assets/theme.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><i></i>低空经济知识流动<small>PATENT CITATION ATLAS</small></div>
+  <nav class="nav">
+    <a href="index.html">首页</a>
+    <a href="flow.html">引用连线</a>
+    <a href="density.html" class="on">强度色块</a>
+    <a href="matrix.html">环节矩阵</a>
+  </nav>
+  <div class="right">地级市 367 · 省级 34</div>
+</div>
+
+<div class="wrap">
+  <aside id="panel">
+    <div class="grp">
+      <label>空间粒度</label>
+      <div class="btns" id="level">
+        <button data-v="city" class="on">地级市</button>
+        <button data-v="prov">省</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <label>填色口径</label>
+      <select id="fillMode">
+        <option value="total">总被引强度</option>
+        <option value="facet">按大类分面（只看一个大类）</option>
+        <option value="dominant">按主导大类着色</option>
+      </select>
+      <select id="dclSel" style="margin-top:6px;display:none"></select>
+      <p class="hint">分面：只按所选大类看各地被引强弱；主导：每个城市取被引最多的大类，四色定性对比，看产业结构差异。</p>
+    </div>
+
+    <div class="grp">
+      <label>配色</label>
+      <div class="btns" id="pal">
+        <button data-v="cyan" class="on">青蓝</button>
+        <button data-v="amber">暖橙</button>
+        <button data-v="ink">灰度</button>
+      </div>
+      <p class="hint">青蓝配深色底，暖橙用于汇报投屏，灰度用于论文黑白印刷。</p>
+    </div>
+
+    <div class="grp">
+      <label>施引年 <b id="yV">2015 – 2024</b></label>
+      <input id="y0" type="range" min="2000" max="2024" value="2015">
+      <input id="y1" type="range" min="2000" max="2024" value="2024">
+    </div>
+
+    <div class="sec"></div>
+
+    <div class="grp">
+      <label>图层 · 强度色块</label>
+      <div class="btns" id="fill">
+        <button data-v="on" class="on">显示</button>
+        <button data-v="off">隐藏</button>
+      </div>
+      <p class="hint">关掉只剩边界与弧线，用来对照“色块是否盖住了流动”。</p>
+    </div>
+
+    <div class="grp">
+      <label>图层 · 标注</label>
+      <div class="btns" id="lab">
+        <button data-v="off" class="on">关</button>
+        <button data-v="prov">省名</button>
+        <button data-v="city">市名</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <label>图层 · 弧线条数 <b id="nV">180</b></label>
+      <input id="nRange" type="range" min="20" max="1200" step="10" value="180">
+    </div>
+
+    <div class="sec"></div>
+
+    <div class="grp">
+      <label>范围 · 行政区域</label>
+      <div class="pills" id="regions" style="max-height:none"></div>
+      <div class="mini"><a id="regAll">全选</a><a id="regNone">清空</a></div>
+    </div>
+
+    <button id="reset">重置</button>
+  </aside>
+
+  <main id="stage">
+    <div id="chart"></div>
+    <div class="hud" id="hud-top"></div>
+    <div class="hud" id="hud-legend">
+      <div><i></i>跨城市知识流（施引 → 被引）</div>
+      <div><i class="dot" style="background:#49B8CC;box-shadow:0 0 8px #49B8CC"></i>色块＝该单元被引强度</div>
+    </div>
+    <div id="note">
+      口径：第一申请人地址；时间取施引年；仅样本内引用（两端可定位到地级市）。
+      填色可按技术大类分面或按主导大类着色，弧线始终是全部跨城市引用。边界数据仅供学术研究，正式发表请以自然资源部标准地图为准。
+    </div>
+    <div id="card">
+      <div class="x" id="cardX">×</div>
+      <div class="ttl" id="cT"></div>
+      <div class="own" id="cO"></div>
+      <div class="kv" id="cK"></div>
+    </div>
+    <div id="focusTag"></div>
+  </main>
+</div>
+
+<script src="site/echarts.min.js"></script>
+<script src="site/china_main.js"></script>
+<script src="site/china_south.js"></script>
+<script src="site/china_city.js"></script>
+<script src="site/city.js"></script>
+<script>
+(function(){
+  const C = window.CITY;
+  const CN = C.name, CC = C.center, CP = C.cityProv, PROV = C.prov, PC = C.provCenter;
+  const NC = CN.length, NP = PROV.length;
+  const $ = s => document.querySelector(s);
+
+  echarts.registerMap('cities', window.CHINA_CITY);
+  echarts.registerMap('provs', window.CHINA_MAIN);
+  echarts.registerMap('southsea', window.CHINA_SOUTH);
+  const _feat = (window.CHINA_MAIN.features||[]).filter(f=>f.properties && f.properties.name);
+  if(_feat.length) echarts.registerMap('cn', {type:'FeatureCollection', features:_feat});
+
+  const REGION = [
+    ['华北',[0,1,2,3,4]], ['东北',[5,6,7]], ['华东',[8,9,10,11,12,13,14]],
+    ['华中',[15,16,17]], ['华南',[18,19,20]], ['西南',[21,22,23,24,25]],
+    ['西北',[26,27,28,29,30]], ['港澳台',[31,32,33]]
+  ];
+  const PROV_REGION = new Array(NP).fill(-1);
+  REGION.forEach((g,ri)=>g[1].forEach(pi=>PROV_REGION[pi]=ri));
+
+  const state = {
+    level:'city', y0:2015, y1:2024, n:180, fill:'on', lab:'off',
+    fillMode:'total', dcl:0, pal:'cyan',
+    regions:new Set(REGION.map((_,i)=>i)), focus:-1
+  };
+
+  const PALS = {
+    cyan: ['#0C1C27','#16405A','#1F5E7C','#2C83A2','#47AECB','#8FE8F5'],
+    amber:['#1A1006','#3A2110','#5C3717','#87501F','#B96E2C','#F2AC57'],
+    ink:  ['#171A1E','#2B3138','#414A53','#5B656E','#78838D','#B9C2CA']
+  };
+  const CATC = ['#5FE3FF','#FFC46B','#A48CFF','#6FE0A8'];   // 四大类定性配色
+
+  const chart = echarts.init($('#chart'), null, {renderer:'canvas'});
+
+  const isProv = () => state.level==='prov';
+  const nUnit = () => isProv()? NP : NC;
+  const centers = () => isProv()? PC : CC;
+  const CU = CP;
+  const unitRegion = i => isProv()? PROV_REGION[i] : (CU[i]<0? -1 : PROV_REGION[CU[i]]);
+  const regOK = i => { const r=unitRegion(i); return r<0 || state.regions.has(r); };
+
+  function buildPairs(){
+    const {y0,y1}=state;
+    const m=new Map(), P=C.pairs;
+    if(isProv()){
+      for(let i=0;i<P.length;i++){ const r=P[i];
+        if(r[2]<y0||r[2]>y1) continue;
+        const s=CU[r[0]], t=CU[r[1]]; if(s<0||t<0) continue;
+        const k=s*1000+t; m.set(k,(m.get(k)||0)+r[3]);
+      }
+    } else {
+      for(let i=0;i<P.length;i++){ const r=P[i];
+        if(r[2]<y0||r[2]>y1) continue;
+        const k=r[0]*1000+r[1]; m.set(k,(m.get(k)||0)+r[3]);
+      }
+    }
+    const out=new Float64Array(nUnit()), inn=new Float64Array(nUnit());
+    const arr=[]; let T=0;
+    m.forEach((n,k)=>{
+      const s=Math.floor(k/1000), t=k%1000;
+      out[s]+=n; inn[t]+=n; T+=n; arr.push({s,t,n});
+    });
+    for(const p of arr){ const prod=out[p.s]*inn[p.t];
+      p.exp=(prod>0&&T>0)?prod/T:0; p.r=p.exp>0?p.n/p.exp:0; }
+    return {arr,out,inn,T};
+  }
+
+  /* 城市×大类×年 面板 → 每个大类一张“被引强度”数组（省层按市汇总） */
+  function dclAgg(){
+    const acc = {}; const n = nUnit();
+    for(let k=0;k<C.dcl.length;k++) acc[k] = new Float64Array(n);
+    const rows = C.cd || [];
+    for(let i=0;i<rows.length;i++){
+      const r = rows[i];
+      if(r[2] < state.y0 || r[2] > state.y1) continue;
+      const u = isProv() ? CU[r[0]] : r[0];
+      if(u < 0) continue;
+      const a = acc[r[1]]; if(a) a[u] += r[4];
+    }
+    return acc;
+  }
+
+  /* 南海诸岛插图：随主图缩放做轻度跟随 */
+  let southBase = 13.5, raf = null;
+  function insetGeom(){
+    const w=chart.getWidth(), h=chart.getHeight();
+    const bw = Math.min(w,h) * (southBase/100) * 1.02;
+    const bh = bw*1.55;
+    return {bw, bh, left: w-bw-22, top: h-bh-54,
+            cx: (w-bw-22+bw/2)/w*100, cy: (h-bh-54+bh/2)/h*100};
+  }
+
+  function draw(){
+    const {arr,out,inn}=buildPairs();
+    const focus=state.focus;
+
+    const ranked = arr.filter(p=>regOK(p.s)&&regOK(p.t)).sort((a,b)=>b.n-a.n);
+    const keep = ranked.slice(0, state.n).filter(p=>p.s!==p.t);
+
+    const CEN=centers();
+    const maxN=keep.reduce((m,p)=>Math.max(m,p.n),1);
+    const lines=keep.map(p=>{
+      const base=Math.pow(p.n/maxN,0.75);
+      const dim = focus>=0 && p.s!==focus && p.t!==focus;
+      return {coords:[CEN[p.s],CEN[p.t]], value:p.n, _p:p,
+        lineStyle:{color: focus>=0 ? (p.s===focus?'#7FE7FF':'#336F86') : '#4FCFE8',
+          width: px(base), opacity: dim?0.03:(0.05+0.26*base), curveness:0.24}};
+    });
+    function px(b){ return 0.3+2.6*b; }
+
+    const showFill = state.fill==='on';
+    const PAL = PALS[state.pal] || PALS.cyan;
+
+    /* 填色指标：总强度 / 某大类分面 / 主导大类 */
+    const agg = dclAgg();
+    let vals = inn, cat = null;
+    if(state.fillMode==='facet'){
+      vals = agg[state.dcl] || new Float64Array(nUnit());
+    } else if(state.fillMode==='dominant'){
+      cat = new Int8Array(nUnit()).fill(-1);
+      for(let i=0;i<nUnit();i++){
+        let best=-1, bv=0;
+        for(const k in agg){ const v=agg[k][i]; if(v>bv){ bv=v; best=+k; } }
+        cat[i] = best;
+      }
+      vals = new Float64Array(nUnit());
+      for(let i=0;i<nUnit();i++) vals[i] = cat[i]>=0 ? agg[cat[i]][i] : 0;
+    }
+
+    const nz=Array.prototype.filter.call(vals,v=>v>0).sort((a,b)=>a-b);
+    const q=f=>nz.length?nz[Math.min(nz.length-1,Math.floor(nz.length*f))]:0;
+    const cuts=[];
+    [0.40,0.62,0.78,0.90].forEach(f=>{ cuts.push(Math.max(1,q(f))); });
+    const uniq=[...new Set(cuts)].sort((a,b)=>a-b);
+    let pieces;
+    if(cat){
+      const SNAME = ['制造','配套','基建服务','运营'];
+      pieces = C.dcl.map((n,k)=>({value:k, label:SNAME[k]||n, color:CATC[k]}));
+      pieces.push({value:-1,label:'无数据',color:'rgba(9,22,34,.66)'});
+    } else {
+      pieces = [{value:0,label:'0',color:'rgba(9,22,34,.66)'}];
+      let prev=0;
+      uniq.forEach((c,k)=>{
+        pieces.push({min:prev+1,max:c,label:(prev+1)+' – '+c,
+          color:PAL[Math.min(PAL.length-1,k+1)]});
+        prev=c;
+      });
+      pieces.push({min:prev+1,label:'≥ '+(prev+1),color:PAL[PAL.length-1]});
+    }
+
+    const cut = (!isProv() && state.lab==='city') ? (nz.length? nz[Math.floor(nz.length*0.88)] : 0) : 0;
+    const labPts=[];
+    if(state.lab==='prov' || (state.lab==='city' && isProv())){
+      PROV.forEach((n,i)=>labPts.push({value:PC[i], name:n}));
+    } else if(state.lab==='city' && !isProv()){
+      CN.forEach((n,i)=>{ if(vals[i]>0 && vals[i]>=cut && regOK(i)) labPts.push({value:CC[i], name:n}); });
+    }
+
+    const mapNames = isProv()? PROV : CN;
+    const mapData = mapNames.map((name,i)=>({name,
+      value: cat ? (cat[i]>=0 ? cat[i] : -1) : vals[i],
+      itemStyle:{ opacity: regOK(i)?1:.18,
+        areaColor: !regOK(i) ? 'rgba(6,16,26,.5)' : undefined }}));
+
+    const g = insetGeom();
+
+    const option={
+      backgroundColor:'transparent', animationDuration:340,
+      tooltip:{
+        trigger:'item', backgroundColor:'rgba(8,22,34,.96)', borderColor:'rgba(120,200,235,.3)',
+        borderWidth:1, padding:[9,12], textStyle:{color:'#D9E8F3',fontSize:11.5},
+        extraCssText:'box-shadow:0 8px 26px rgba(0,0,0,.55);border-radius:4px;',
+        formatter: p=>{
+          if(p.seriesType==='lines'){ const q2=p.data._p;
+            return '<b>'+(isProv()?PROV[q2.s]:CN[q2.s])+' → '+(isProv()?PROV[q2.t]:CN[q2.t])+'</b><br>'+
+              '<span style="color:#8FA9BE">引用 '+q2.n+' 条　期望 '+q2.exp.toFixed(0)+' 条</span><br>'+
+              '超预期 <b style="color:'+(q2.r>=1?'#8FE8F5':'#8FA9BE')+'">'+q2.r.toFixed(2)+' 倍</b>';
+          }
+          const i=(isProv()?PROV:CN).indexOf(p.name);
+          if(i<0) return p.name;
+          let pat=0;
+          for(const r of C.year){ if(r[1]>=state.y0&&r[1]<=state.y1){
+            if(isProv()? CU[r[0]]===i : r[0]===i) pat+=r[2]; } }
+          const tops=arr.filter(x=>x.s===i).sort((a,b)=>b.n-a.n).slice(0,3)
+            .map(x=>(isProv()?PROV[x.t]:CN[x.t]).replace(/(省|市|自治区|特别行政区|维吾尔|壮族|回族|自治州|地区)/g,'')+'（'+x.n+'）').join('、')||'—';
+          let extra='';
+          if(state.fillMode==='facet' && agg[state.dcl]){
+            extra='<br><span style="color:#8FA9BE">'+C.dcl[state.dcl]+' 被引 '+Math.round(agg[state.dcl][i]).toLocaleString()+' 条</span>';
+          } else if(state.fillMode==='dominant' && cat && cat[i]>=0){
+            extra='<br><span style="color:#8FA9BE">主导大类：'+C.dcl[cat[i]]+'（'+Math.round(agg[cat[i]][i]).toLocaleString()+' 条被引）</span>';
+          }
+          return '<b>'+p.name+'</b><br>专利 '+pat.toLocaleString()+' 件<br>'+
+            '入流 '+inn[i].toLocaleString()+'　出流 '+out[i].toLocaleString()+'<br>'+
+            '<span style="color:#8FA9BE">主要流向：'+tops+'</span>'+extra;
+        }
+      },
+      geo:{
+        map: isProv()?'cn':'cities', roam:true, zoom:1.0, scaleLimit:{min:0.7,max:14},
+        layoutCenter:['50%','51%'], layoutSize:'104%',
+        itemStyle:{areaColor: showFill? undefined : 'rgba(10,26,38,.55)',
+                   borderColor:'rgba(70,145,180,.38)', borderWidth:0.45},
+        emphasis:{itemStyle:{areaColor:'rgba(28,92,124,.9)'}, label:{show:false}},
+        select:{disabled:true}
+      },
+      visualMap: showFill ? {
+        type:'piecewise', pieces, left:22, bottom:150, itemWidth:10, itemHeight:10,
+        itemGap:5, showLabel:true, textStyle:{fontSize:10,color:'#8FA9BE'}, itemWidth:11, itemHeight:11,
+        seriesIndex:0
+      } : {show:false},
+      series:[
+        {type:'map', geoIndex:0, data:mapData,
+         itemStyle:{areaColor: showFill? undefined : 'rgba(10,26,38,.55)'}},
+        {type:'lines', coordinateSystem:'geo', geoIndex:0, zlevel:2,
+         effect:{show:keep.length<=260, period:6, trailLength:.18, symbol:'circle',
+                 symbolSize:2, color:'#EAFBFF'},
+         lineStyle:{curveness:0.24}, data:lines},
+        {id:'south', type:'map', map:'southsea', zlevel:3, silent:true,
+         layoutCenter:[g.cx+'%', g.cy+'%'], layoutSize: southBase+'%',
+         itemStyle:{areaColor:'rgba(10,26,40,.45)', borderColor:'rgba(150,205,230,.6)', borderWidth:0.85}},
+        ...(labPts.length?[{type:'scatter', coordinateSystem:'geo', zlevel:6, silent:true,
+          symbolSize:2, itemStyle:{color:'rgba(150,190,215,.5)'},
+          labelLayout:{hideOverlap:true},
+          label:{show:true, position:'right', offset:[2,0], fontSize:9.5, color:'#A9C4D8',
+                 formatter:p=>p.name.replace(/(省|市|自治区|特别行政区|维吾尔|壮族|回族|自治州|地区|盟)/g,'')},
+          data:labPts}]:[])
+      ],
+      graphic:[
+        {id:'frame', type:'rect', zlevel:2, silent:true, left:g.left, top:g.top,
+         shape:{width:g.bw, height:g.bh},
+         style:{fill:'rgba(6,16,26,.35)', stroke:'rgba(120,200,235,.16)', lineWidth:1}},
+        {id:'southLabel', type:'text', zlevel:4, silent:true, left:g.left+6, top:g.top+g.bh-16,
+         style:{text:'南海诸岛', fill:'#5E7A91', fontSize:9}}
+      ]
+    };
+    chart.setOption(option,{notMerge:true});
+
+    const shown=lines.length, tot=arr.reduce((s,p)=>s+p.n,0);
+    $('#hud-top').innerHTML='展示 <b>'+shown+'</b> 条'+(isProv()?'省际':'城际')+'流 · 覆盖 <b>'+
+      tot.toLocaleString()+'</b> 条引用<br>共 <b>'+arr.length.toLocaleString()+'</b> 个'+
+      (isProv()?'省对':'城市对')+'，来自 '+C.meta.n_edges.toLocaleString()+' 条可定位边'+
+      (focus>=0?'　｜　聚焦 '+(isProv()?PROV[focus]:CN[focus]):'');
+
+    const ft=$('#focusTag');
+    if(focus>=0){ ft.style.display='block'; ft.textContent='聚焦中：'+(isProv()?PROV[focus]:CN[focus])+'　✕'; }
+    else ft.style.display='none';
+
+    $('#hud-legend').innerHTML =
+      '<div><i></i>跨城市知识流（施引 → 被引）</div>'+
+      '<div><i class="dot" style="background:'+(state.fillMode==='dominant'?'#FFC46B':hudDot())+';box-shadow:0 0 8px '+
+      (state.fillMode==='dominant'?'#FFC46B':hudDot())+'"></i>'+
+      (state.fillMode==='dominant' ? '色块＝被引最多的技术大类（四色定性）'
+        : state.fillMode==='facet' ? '色块＝'+C.dcl[state.dcl]+' 的被引强度'
+        : '色块＝该单元被引强度')+'</div>';
+  }
+  function hudDot(){ const p=PALS[state.pal]||PALS.cyan; return p[4]; }
+
+  /* 缩放时让插图轻度跟随，避免“贴纸感” */
+  chart.on('georoam', ()=>{
+    if(raf) return;
+    raf = requestAnimationFrame(()=>{
+      raf=null;
+      const opt = chart.getOption();
+      const z = (opt.geo && opt.geo[0] && opt.geo[0].zoom) || 1;
+      const k = Math.max(1, Math.min(1.35, Math.pow(z, 0.4)));
+      southBase = 13.5 * k;
+      const g = insetGeom();
+      chart.setOption({
+        series:[{id:'south', layoutSize: southBase+'%'}],
+        graphic:[
+          {id:'frame', left:g.left, top:g.top, shape:{width:g.bw, height:g.bh}},
+          {id:'southLabel', left:g.left+6, top:g.top+g.bh-16}
+        ]
+      });
+    });
+  });
+
+  /* 控件 */
+  $('#level').addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    [...$('#level').children].forEach(x=>x.classList.toggle('on',x===b));
+    state.level=b.dataset.v; state.focus=-1; draw();
+  });
+  $('#fill').addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    [...$('#fill').children].forEach(x=>x.classList.toggle('on',x===b));
+    state.fill=b.dataset.v; draw();
+  });
+  $('#lab').addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    [...$('#lab').children].forEach(x=>x.classList.toggle('on',x===b));
+    state.lab=b.dataset.v; draw();
+  });
+  $('#nRange').oninput = e=>{ state.n=+e.target.value; $('#nV').textContent=state.n; draw(); };
+
+  /* 填色口径：总强度 / 大类分面 / 主导大类 */
+  const dclSel = $('#dclSel');
+  (C.dcl||[]).forEach((n,k)=>{
+    const o=document.createElement('option'); o.value=k; o.textContent=n; dclSel.appendChild(o);
+  });
+  $('#fillMode').onchange = e=>{
+    state.fillMode = e.target.value;
+    dclSel.style.display = state.fillMode==='facet' ? 'block' : 'none';
+    draw();
+  };
+  dclSel.onchange = e=>{ state.dcl = +e.target.value; draw(); };
+
+  $('#pal').addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    [...$('#pal').children].forEach(x=>x.classList.toggle('on',x===b));
+    state.pal = b.dataset.v; draw();
+  });
+  function yr(src){
+    let a=+$('#y0').value, b=+$('#y1').value;
+    if(a>b){ if(src==='y0') b=a; else a=b; $('#y0').value=a; $('#y1').value=b; }
+    state.y0=a; state.y1=b; $('#yV').textContent=a+' – '+b; draw();
+  }
+  $('#y0').oninput=()=>yr('y0'); $('#y1').oninput=()=>yr('y1');
+
+  const regBox=$('#regions');
+  REGION.forEach((g,ri)=>{
+    const el=document.createElement('span'); el.textContent=g[0]; el.className='on'; el.dataset.i=ri;
+    el.onclick=()=>{ if(state.regions.has(ri)){state.regions.delete(ri);el.classList.remove('on');}
+                     else{state.regions.add(ri);el.classList.add('on');} draw(); };
+    regBox.appendChild(el);
+  });
+  $('#regAll').onclick=()=>{ state.regions=new Set(REGION.map((_,i)=>i));
+    [...regBox.children].forEach(c=>c.classList.add('on')); draw(); };
+  $('#regNone').onclick=()=>{ state.regions=new Set();
+    [...regBox.children].forEach(c=>c.classList.remove('on')); draw(); };
+
+  $('#reset').onclick=()=>{
+    state.level='city'; state.y0=2015; state.y1=2024; state.n=180;
+    state.fill='on'; state.lab='off'; state.focus=-1;
+    state.fillMode='total'; state.dcl=0; state.pal='cyan';
+    $('#fillMode').value='total'; dclSel.value='0'; dclSel.style.display='none';
+    [...$('#pal').children].forEach(x=>x.classList.toggle('on', x.dataset.v==='cyan'));
+    state.regions=new Set(REGION.map((_,i)=>i));
+    $('#y0').value=2015; $('#y1').value=2024; $('#yV').textContent='2015 – 2024';
+    $('#nRange').value=180; $('#nV').textContent='180';
+    [...$('#level').children].forEach(x=>x.classList.toggle('on',x.dataset.v==='city'));
+    [...$('#fill').children].forEach(x=>x.classList.toggle('on',x.dataset.v==='on'));
+    [...$('#lab').children].forEach(x=>x.classList.toggle('on',x.dataset.v==='off'));
+    [...regBox.children].forEach(c=>c.classList.add('on'));
+    draw();
+  };
+
+  chart.on('click', p=>{
+    if(p.seriesType==='lines') return;
+    const i=(isProv()?PROV:CN).indexOf(p.name);
+    if(i<0) return;
+    state.focus = (state.focus===i)? -1 : i;
+    draw();
+  });
+  $('#cardX').onclick=()=>{ $('#card').style.display='none'; };
+  $('#focusTag').onclick=()=>{ state.focus=-1; draw(); };
+  window.addEventListener('resize',()=>{ chart.resize(); draw(); });
+
+  const h=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(h.get('level')==='prov'){ state.level='prov';
+    [...$('#level').children].forEach(x=>x.classList.toggle('on',x.dataset.v==='prov')); }
+  if(h.get('lab')){ state.lab=h.get('lab');
+    [...$('#lab').children].forEach(x=>x.classList.toggle('on',x.dataset.v===state.lab)); }
+  if(h.get('y0')){ state.y0=+h.get('y0'); $('#y0').value=state.y0; }
+  if(h.get('y1')){ state.y1=+h.get('y1'); $('#y1').value=state.y1; }
+  $('#yV').textContent=state.y0+' – '+state.y1;
+
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>环节矩阵 · 低空经济知识流动</title>
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+  #stage{overflow:auto}
+  #chart{width:100%}
+  .legendbar{display:flex; align-items:center; gap:8px; font-size:9.5px; color:var(--ink-3);
+    font-variant-numeric:tabular-nums}
+  .legendbar i{flex:1; height:7px; border-radius:2px; display:block;
+    background:linear-gradient(90deg,#0F2739,#154C63,#1F7F99,#2C93AF,#39BBD4,#5FE3FF,#C6F6FF)}
+  .stat{border:1px solid var(--line); border-radius:3px; padding:9px 11px; margin-bottom:14px;
+    font-size:10.5px; color:var(--ink-2); line-height:1.9}
+  .stat b{color:var(--cyan-2); font-variant-numeric:tabular-nums; font-weight:600}
+  .stat .t{font-size:10px; color:var(--ink-3); letter-spacing:1px; margin-bottom:3px}
+  .toplist{border:1px solid var(--line); border-radius:3px; max-height:230px; overflow-y:auto}
+  .toplist div{display:flex; gap:6px; align-items:baseline; padding:5px 8px; font-size:10.5px;
+    color:var(--ink-2); cursor:pointer; border-bottom:1px solid rgba(120,200,235,.07); line-height:1.45}
+  .toplist div:hover{background:rgba(95,227,255,.07); color:var(--ink)}
+  .toplist div:last-child{border-bottom:0}
+  .toplist span{color:var(--cyan); font-variant-numeric:tabular-nums; margin-left:auto; font-size:10px}
+  .toplist em{font-style:normal; color:var(--ink-3); font-size:9.5px}
+  #note{position:static; margin:6px 24px 26px 20px; max-width:none; font-size:9.5px;
+    color:var(--ink-3); line-height:1.85}
+  .hd{display:flex; align-items:baseline; gap:10px}
+  .hd h2{font-size:13px; margin:0; font-weight:600; letter-spacing:.5px}
+  .hd small{font-size:9.5px; color:var(--ink-3); letter-spacing:1px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><i></i>低空经济知识流动<small>PATENT CITATION ATLAS</small></div>
+  <nav class="nav">
+    <a href="index.html">首页</a>
+    <a href="flow.html">引用连线</a>
+    <a href="density.html">强度色块</a>
+    <a href="matrix.html" class="on">环节矩阵</a>
+  </nav>
+  <div class="right">全库口径 · 494,594 条引用边</div>
+</div>
+
+<div class="wrap">
+  <aside id="panel">
+    <div class="hd"><h2>技术环节矩阵</h2><small>31 × 31</small></div>
+    <div class="stat" id="stat" style="margin-top:12px"></div>
+
+    <div class="grp">
+      <label>粒度</label>
+      <div class="btns" id="grain">
+        <button data-v="seg" class="on">31 环节</button>
+        <button data-v="big">4 大类</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <label>数值口径</label>
+      <select id="mode">
+        <option value="row" selected>行占比（源的输出结构）</option>
+        <option value="count">引用边数（原始流量）</option>
+        <option value="col">列占比（接收方的来源结构）</option>
+        <option value="net">净流量（正向 − 反向）</option>
+      </select>
+      <p class="hint">行占比读“这个环节的知识流向谁”，列占比读“它向谁借知识”，净流量看两边失衡。</p>
+    </div>
+
+    <div class="grp">
+      <label>聚焦环节 <b id="fV">全部</b></label>
+      <select id="focusSel"><option value="-1">全部（完整矩阵）</option></select>
+      <p class="hint">聚焦后只保留该环节的输出行与输入列。</p>
+    </div>
+
+    <div class="grp">
+      <label>显示</label>
+      <div class="checks">
+        <label><input type="checkbox" id="ckVal" checked>数值标注</label>
+        <label><input type="checkbox" id="ckDiag">环节内自引</label>
+      </div>
+      <p class="hint">对角自引占全部边的 38.3%，默认关掉，避免压掉跨环节结构。</p>
+    </div>
+
+    <div class="sec"></div>
+
+    <div class="grp">
+      <label>色标 <b id="cRange">0 – 39,721</b></label>
+      <div class="legendbar"><span>弱</span><i></i><span>强</span></div>
+      <p class="hint">按非零单元格的排序位置着色，弱流与强流都能分辨；标注里给的是真实边数。</p>
+    </div>
+
+    <div class="grp">
+      <label>最强跨环节流</label>
+      <div class="toplist" id="topList"></div>
+    </div>
+
+    <button id="reset">重置</button>
+  </aside>
+
+  <main id="stage">
+    <div id="chart"></div>
+    <div id="card">
+      <div class="x" id="cardX">×</div>
+      <div class="ttl" id="cT"></div>
+      <div class="own" id="cO"></div>
+      <div class="kv" id="cK"></div>
+    </div>
+    <div id="note">
+      口径：C 全库·首主题，494,594 条引用边；一件专利命中多个主题时取首个主题归属，故每条边只落在一个环节上。
+      行为知识输出方（施引专利所在环节），列为知识接收方（被引用专利所在环节）；对角线为环节内自引。默认按行占比读取，每行合计约 100%，即该环节的知识输出结构。
+      轴标签前的编号与矩阵行列一一对应。中介中心度取自全库网络计算结果，其余指标均由本矩阵推导。
+    </div>
+  </main>
+</div>
+
+<script src="site/echarts.min.js"></script>
+<script src="site/matrix.js"></script>
+<script>
+(function(){
+  const M = window.MATRIX;
+  const $ = s => document.querySelector(s);
+  const fmt = n => (n==null?'—':Number(n).toLocaleString('zh-CN'));
+  const pad = n => (n<10?'0':'')+n;
+
+  const BIGN = M.big, SEG = M.seg, SM = M.segMeta;
+  const m4 = M.m4, m31 = M.m31;
+  const state = {grain:'seg', mode:'row', focus:-1, diag:false, val:true};
+
+  const chart = echarts.init($('#chart'), null, {renderer:'canvas'});
+  const CARD = $('#card');
+
+  const STOPS = ['#0A1826','#0E2333','#123243','#174456','#1D5C72','#26809B','#37B4CC','#5FE3FF','#BFF4FF'].map(h=>[
+    parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]);
+  function ramp(t){
+    t = Math.max(0, Math.min(1, t));
+    const x = t*(STOPS.length-1), i = Math.min(STOPS.length-2, Math.floor(x)), f = x-i;
+    const a = STOPS[i], b = STOPS[i+1];
+    return 'rgb('+Math.round(a[0]+(b[0]-a[0])*f)+','+Math.round(a[1]+(b[1]-a[1])*f)+','+Math.round(a[2]+(b[2]-a[2])*f)+')';
+  }
+  const AMBER = [255,196,107], CYAN = [95,227,255];
+
+  const rows = i => m => m[i].reduce((a,b)=>a+b,0);
+  function matrixFor(){ return state.grain==='seg' ? m31 : m4; }
+  function namesFor(){ return state.grain==='seg' ? SEG : BIGN; }
+  const rowSum = (m,i)=> m[i].reduce((a,b)=>a+b,0);
+  const colSum = (m,j)=> m.reduce((a,r)=>a+r[j],0);
+
+  /* 排序名次着色：弱流不会被压成一片黑 */
+  function ranker(vals){
+    const arr = vals.filter(v=>v>0).sort((a,b)=>a-b);
+    return v => {
+      let lo=0, hi=arr.length-1, ans=0;
+      while(lo<=hi){ const mid=(lo+hi)>>1;
+        if(arr[mid] < v){ lo=mid+1; } else { ans=mid; hi=mid-1; } }
+      return (ans+1)/arr.length;
+    };
+  }
+
+  const fs = $('#focusSel');
+  function fillFocus(){
+    const cur = state.focus;
+    fs.innerHTML = '<option value="-1">全部（完整矩阵）</option>';
+    namesFor().forEach((n,i)=>{
+      const o=document.createElement('option'); o.value=i; o.textContent=pad(i+1)+'  '+n; fs.appendChild(o);
+    });
+    fs.value = cur>=0 && cur<namesFor().length ? String(cur) : '-1';
+  }
+
+  function stat(){
+    const m = matrixFor();
+    let all=0, dg=0;
+    for(let i=0;i<m.length;i++){ all+=rowSum(m,i); dg+=m[i][i]; }
+    $('#stat').innerHTML =
+      '<div class="t">'+(state.grain==='seg'?'31 个二级技术环节':'4 个技术大类')+'</div>'+
+      '<div>矩阵边数 <b>'+fmt(all)+'</b></div>'+
+      '<div>'+(state.grain==='seg'?'环节内自引':'大类内自引')+' <b>'+(all?(dg/all*100).toFixed(1):'0')+'%</b> ｜ '+(state.grain==='seg'?'跨环节':'跨大类')+' <b>'+(all?(100-dg/all*100).toFixed(1):'0')+'%</b></div>'+
+      '<div style="color:var(--ink-3);font-size:9.5px">按大类分组，组内按流量降序</div>';
+  }
+
+  function draw(){
+    const m = matrixFor(), names = namesFor(), n = names.length;
+    const H = state.grain==='seg' ? 1200 : 560;
+    $('#chart').style.height = H+'px';
+    chart.resize();
+
+    const rs = names.map((_,i)=>rowSum(m,i));
+    const cs = names.map((_,j)=>colSum(m,j));
+    const flat = []; for(const r of m) for(const v of r) flat.push(v);
+    const maxV = Math.max(1, ...flat);
+    const rank = ranker(flat);
+
+    const data = [];
+    let maxShow = 0;
+    for(let i=0;i<n;i++){
+      for(let j=0;j<n;j++){
+        if(!state.diag && i===j) continue;
+        if(state.mode==='net' && j<i) continue;
+        const v = m[i][j];
+        let val=v, color;
+        if(state.mode==='count'){
+          if(v===0) continue;
+          val = v; color = ramp(Math.pow(rank(v), 2.6) * 0.97);
+          maxShow = Math.max(maxShow, v);
+        }else if(state.mode==='row'){
+          if(v===0) continue;
+          const p = v/rs[i]; val = p*100;
+          color = ramp(Math.pow(p/0.55, .62));
+          maxShow = Math.max(maxShow, val);
+        }else if(state.mode==='col'){
+          if(v===0) continue;
+          const p = v/cs[j]; val = p*100;
+          color = ramp(Math.pow(p/0.55, .62));
+          maxShow = Math.max(maxShow, val);
+        }else{
+          const d = v - m[j][i];
+          if(d===0) continue;
+          val = d;
+          const t = Math.min(1, Math.abs(d)/Math.max(1, maxV*0.22));
+          color = d>0 ? 'rgba('+AMBER.join(',')+','+(0.10+0.70*Math.sqrt(t)).toFixed(2)+')'
+                      : 'rgba('+CYAN.join(',')+','+(0.10+0.70*Math.sqrt(t)).toFixed(2)+')';
+          maxShow = Math.max(maxShow, Math.abs(d));
+        }
+        const dim = state.focus>=0 && i!==state.focus && j!==state.focus;
+        if(dim) color = 'rgba(18,38,52,.60)';
+        data.push({value:[j,i,val], itemStyle:{color:color,
+          borderColor:'rgba(4,9,15,.65)', borderWidth:1}, _dim:dim});
+      }
+    }
+
+    const thLabel = state.mode==='count' ? maxV*0.22
+                  : state.mode==='net' ? maxShow*0.30 : 4.0;
+
+    const series=[{
+      type:'heatmap', data:data,
+      label:{show:state.val, fontSize:7.6, color:'#EAF7FF',
+        formatter:p=>{
+          if(p.data._dim) return '';
+          const v=p.value[2];
+          if(Math.abs(v)<thLabel) return '';
+          if(state.mode==='count') return v>=10000 ? (v/1000).toFixed(1)+'k' : (v>=1000? (v/1000).toFixed(1)+'k' : v);
+          if(state.mode==='net') return (v>0?'+':'')+fmt(Math.round(v));
+          return v.toFixed(1)+'%';
+        }},
+      emphasis:{itemStyle:{borderColor:'#9BF2FF', borderWidth:1.4,
+        shadowBlur:10, shadowColor:'rgba(95,227,255,.5)'}}
+    }];
+
+    chart.setOption({
+      backgroundColor:'transparent',
+      animation:false,
+      grid:{left: state.grain==='seg'?196:150, right:34, top:14,
+            bottom: state.grain==='seg'?206:110},
+      tooltip:{
+        backgroundColor:'rgba(8,22,34,.96)', borderColor:'rgba(120,200,235,.3)', borderWidth:1,
+        padding:[8,11], textStyle:{color:'#D9E8F3', fontSize:11.5},
+        formatter:p=>{
+          if(!p.data) return '';
+          const j=p.value[0], i=p.value[1], a=names[i], b=names[j];
+          if(state.mode==='net'){
+            const d=p.value[2];
+            return '<b>'+a+' ⇄ '+b+'</b><br>净流（'+a+' → '+b+'）　<b>'+(d>0?'+':'')+fmt(d)+'</b>';
+          }
+          return '<b>'+pad(i+1)+' '+a+' → '+pad(j+1)+' '+b+'</b><br>引用边　<b>'+fmt(m[i][j])+'</b>'
+            +'<br>占'+a+'输出 '+(rs[i]?(m[i][j]/rs[i]*100).toFixed(1):'0')+'%'
+            +'<br>占'+b+'接收 '+(cs[j]?(m[i][j]/cs[j]*100).toFixed(1):'0')+'%';
+        }
+      },
+      xAxis:{type:'category', data:names.map((v,i)=>pad(i+1)+' '+v), position:'bottom',
+        axisLine:{lineStyle:{color:'rgba(120,200,235,.22)'}},
+        axisTick:{show:false},
+        axisLabel:{rotate: state.grain==='seg'?90:0, interval:0,
+          fontSize: state.grain==='seg'?9:11, color:'#8FA9BE', margin:8}},
+      yAxis:{type:'category', data:names.map((v,i)=>pad(i+1)+' '+v), inverse:true,
+        axisLine:{lineStyle:{color:'rgba(120,200,235,.22)'}},
+        axisTick:{show:false},
+        axisLabel:{interval:0, fontSize: state.grain==='seg'?9.5:11.5, color:'#A8C2D4', margin:8}},
+      series:series
+    }, true);
+
+    $('#cRange').textContent = state.mode==='count' ? '0 – '+fmt(maxShow)
+      : state.mode==='net' ? '±'+fmt(Math.round(maxShow)) : '0 – '+maxShow.toFixed(1)+'%';
+    stat();
+  }
+
+  function topList(){
+    const box = $('#topList'); box.innerHTML='';
+    if(state.grain!=='seg'){
+      box.innerHTML = '<div style="cursor:default;color:var(--ink-3)">切到 31 环节后显示</div>'; return;
+    }
+    M.pairs.filter(p=>p[3]===0).slice(0,14).forEach(p=>{
+      const d=document.createElement('div');
+      d.innerHTML = pad(p[0]+1)+' '+SEG[p[0]]+' <em>→</em> '+pad(p[1]+1)+' '+SEG[p[1]]+
+                    '<span>'+fmt(p[2])+'</span>';
+      d.onclick = ()=> showCard(p[0], p[1]);
+      box.appendChild(d);
+    });
+  }
+
+  function showCard(i, j){
+    const m = matrixFor(), names = namesFor();
+    const v = m[i][j], back = m[j][i];
+    const rs = rowSum(m,i), cs = colSum(m,j);
+    $('#cT').textContent = names[i]+'  →  '+names[j];
+    $('#cO').textContent = i===j ? '环节内自引' : (state.grain==='seg'?'跨环节引用':'跨大类引用');
+    const asym = (v+back) ? (Math.abs(v-back)/(v+back)*100).toFixed(1) : '0.0';
+    let extra = '';
+    if(state.grain==='seg'){
+      extra = '<div style="margin-top:6px;color:var(--ink-3)">'+names[i]+' 输出 '+fmt(SM[i][2])+
+              ' ／ 输入 '+fmt(SM[i][3])+' ／ 净流 '+fmt(SM[i][4])+'（'+SM[i][5]+'%）</div>';
+    }
+    $('#cK').innerHTML =
+      '<div>引用边数　<b>'+fmt(v)+'</b></div>'+
+      '<div>占'+names[i]+'输出　<b>'+(rs?(v/rs*100).toFixed(1):'0')+'%</b></div>'+
+      '<div>占'+names[j]+'接收　<b>'+(cs?(v/cs*100).toFixed(1):'0')+'%</b></div>'+
+      '<div>反向　<b>'+fmt(back)+'</b>　不对称度 <b>'+asym+'%</b></div>'+ extra;
+    CARD.style.display='block';
+  }
+  $('#cardX').onclick = ()=>{ CARD.style.display='none'; };
+  chart.on('click', p=>{ if(p.data) showCard(p.value[1], p.value[0]); });
+
+  $('#grain').addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    $('#grain').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    state.grain=b.dataset.v; state.focus=-1;
+    fillFocus(); topList(); draw();
+  });
+  $('#mode').onchange = e=>{ state.mode=e.target.value; draw(); };
+  fs.onchange = e=>{
+    state.focus = Number(e.target.value);
+    $('#fV').textContent = state.focus<0?'全部':namesFor()[state.focus];
+    draw();
+  };
+  $('#ckVal').onchange = e=>{ state.val=e.target.checked; draw(); };
+  $('#ckDiag').onchange = e=>{ state.diag=e.target.checked; draw(); };
+  $('#reset').onclick = ()=>{
+    state.grain='seg'; state.mode='row'; state.focus=-1; state.diag=false; state.val=true;
+    $('#grain').querySelectorAll('button').forEach((x,k)=>x.classList.toggle('on',k===0));
+    $('#mode').value='row'; $('#ckVal').checked=true; $('#ckDiag').checked=false;
+    $('#fV').textContent='全部'; fillFocus(); topList(); CARD.style.display='none'; draw();
+  };
+  window.addEventListener('resize', ()=>chart.resize());
+
+  fillFocus(); topList(); draw();
+})();
+</script>
+</body>
+</html>

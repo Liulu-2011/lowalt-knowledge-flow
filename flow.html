@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>引用连线 · 低空经济知识流动</title>
+<link rel="stylesheet" href="assets/theme.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><i></i>低空经济知识流动<small>PATENT CITATION ATLAS</small></div>
+  <nav class="nav">
+    <a href="index.html">首页</a>
+    <a href="flow.html" class="on">引用连线</a>
+    <a href="density.html">强度色块</a>
+    <a href="matrix.html">环节矩阵</a>
+  </nav>
+  <div class="right">样本内引用 · 155,767 条可定位</div>
+</div>
+
+<div class="wrap">
+  <aside id="panel">
+    <div class="grp">
+      <label>连线数量 <b id="nV">1200</b></label>
+      <input id="nRange" type="range" min="100" max="3000" step="100" value="1200">
+      <p class="hint">按重要度（被引度×2＋施引度）从高到低取前 N 条。</p>
+    </div>
+
+    <div class="grp">
+      <label>施引年 <b id="yV">2015 – 2024</b></label>
+      <input id="y0" type="range" min="2000" max="2024" value="2015">
+      <input id="y1" type="range" min="2000" max="2024" value="2024">
+    </div>
+
+    <div class="grp">
+      <label>聚焦省份</label>
+      <select id="provSel"><option value="-1">全部（全国）</option></select>
+      <p class="hint">也可以直接点地图上的省；点“聚焦中”标签退出。</p>
+    </div>
+
+    <div class="grp">
+      <label>显示范围</label>
+      <div class="checks">
+        <label><input type="checkbox" id="crossOnly">只看跨省连线</label>
+        <label><input type="checkbox" id="sameCity">含同城连线</label>
+      </div>
+    </div>
+
+    <div class="sec"></div>
+
+    <div class="grp">
+      <label>光学效果</label>
+      <div class="btns" id="glow">
+        <button data-v="on" class="on">流光</button>
+        <button data-v="off">静态</button>
+      </div>
+      <p class="hint">流光只跑在最活跃的 80 条连线上，关掉可明显提帧。</p>
+    </div>
+
+    <button id="reset">重置</button>
+  </aside>
+
+  <main id="stage">
+    <div id="chart"></div>
+    <div class="hud" id="hud-top"></div>
+    <div class="hud" id="hud-legend">
+      <div><i></i>一次专利引用（施引 → 被引）</div>
+      <div><i class="dot" style="background:#CFEFFF;box-shadow:0 0 8px #5FE3FF"></i>专利节点（大小＝被引度）</div>
+      <div style="color:#5FE3FF">点击任意光点 → 查看专利详情</div>
+    </div>
+    <div id="note">
+      口径：第一申请人地址解析到经纬度；时间取施引专利申请年；仅样本内引用（两端都能定位）。
+      边界数据仅供学术研究，正式发表请以自然资源部标准地图为准。
+    </div>
+    <div id="card">
+      <div class="x" id="cardX">×</div>
+      <div class="ttl" id="cT"></div>
+      <div class="own" id="cO"></div>
+      <div class="kv" id="cK"></div>
+    </div>
+    <div id="focusTag"></div>
+  </main>
+</div>
+
+<script src="site/echarts.min.js"></script>
+<script src="site/china_main.js"></script>
+<script src="site/city.js"></script>
+<script src="site/points.js"></script>
+<script src="site/edges_geo.js"></script>
+<script>
+(function(){
+  const C = window.CITY, PT = window.POINTS, ED = window.EDGES;
+  const CN = C.name, CP = C.cityProv, PROV = C.prov;
+  const $ = s => document.querySelector(s);
+
+  echarts.registerMap('provs', window.CHINA_MAIN);
+  /* 去掉图里那个无名的南海诸岛面要素，避免它把主图挤到上半屏 */
+  const _feat = (window.CHINA_MAIN.features||[]).filter(f=>f.properties && f.properties.name);
+  if(_feat.length) echarts.registerMap('cn', {type:'FeatureCollection', features:_feat});
+
+  const state = { n:1200, y0:2015, y1:2024, prov:-1, crossOnly:false, sameCity:false, glow:'on' };
+
+  /* 省份下拉 */
+  const sel = $('#provSel');
+  PROV.forEach((p,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=p; sel.appendChild(o); });
+
+  /* 坐标 → 专利点索引（连线坐标是「度×1000」的整数，这里统一到千分位比对）
+     同一坐标可能对应多件专利（同一申请人多件），所以用数组挂载 */
+  const keyT = (x,y)=> x*100000 + y;
+  const NODE = new Map();
+  for(let i=0;i<PT.rows.length;i++){
+    const r=PT.rows[i];
+    const k = keyT(Math.round(r[0]*1000), Math.round(r[1]*1000));
+    let v = NODE.get(k);
+    if(!v){ v=[]; NODE.set(k, v); }
+    v.push(i);
+  }
+  /* 4 位小数与原始精度在千分位上偶有 1 的偏差，做一次邻域回退 */
+  function lookup(xT, yT){
+    for(let dx=-1;dx<=1;dx++){
+      for(let dy=-1;dy<=1;dy++){
+        const v = NODE.get(keyT(xT+dx, yT+dy));
+        if(v) return v;
+      }
+    }
+    return null;
+  }
+  const segN = i => (i>=0 && C.seg[i]) ? C.seg[i] : '—';
+  const dclN = i => (i>=0 && C.dcl[i]) ? C.dcl[i] : '—';
+  const topN = i => (i>=0 && C.topic[i]) ? C.topic[i] : '—';
+  const otN  = i => (i>=0 && C.otype[i]) ? C.otype[i] : '—';
+  function topOf(list){
+    let b=-1, bv=-1;
+    for(const i of list){ const v=PT.rows[i][4]; if(v>bv){ bv=v; b=i; } }
+    return b;
+  }
+  const IDS = PT.ids || [];
+  const idOf = i => IDS[i] ? String(IDS[i]) : '';
+  function nmOf(i){
+    const t = PT.titles[i];
+    if(t) return t;
+    const id = idOf(i);
+    if(id) return '申请号 ' + id;
+    return (PT.owners[PT.rows[i][6]] || '（无标题）');
+  }
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  let cardList = [], cardCur = -1;
+  function cardAt(list, cur){
+    if(!list || !list.length) return;
+    cardList = list;
+    const order = list.slice().sort((a,b)=>PT.rows[b][4]-PT.rows[a][4]);
+    const i0 = (cur!=null && list.indexOf(cur)>=0) ? cur : order[0];
+    cardCur = i0;
+    const r0 = PT.rows[i0];
+    const owner = PT.owners[r0[6]] || '（申请人缺失）';
+    $('#cT').textContent = PT.titles[i0] || owner;
+    $('#cO').textContent = owner + (idOf(i0) ? '　·　' + idOf(i0) : '');
+    let html = '';
+    html += '<div>城市　<b>'+(CN[r0[2]]||'—')+'</b>　省　<b>'+(PROV[CP[r0[2]]]||'—')+'</b></div>';
+    html += '<div>申请年　<b>'+r0[3]+'</b>　主体　<b>'+otN(r0[8])+'</b></div>';
+    html += '<div>被引 <b>'+r0[4]+'</b> 次　施引他引 <b>'+r0[5]+'</b> 篇</div>';
+    html += '<div>大类　<b>'+dclN(r0[9])+'</b></div>';
+    html += '<div>环节　<b>'+segN(r0[7])+'</b></div>';
+    html += '<div>主题　<b>'+topN(r0[10])+'</b></div>';
+    html += '<div style="color:#5E7A91">坐标 '+r0[0].toFixed(3)+', '+r0[1].toFixed(3)+'</div>';
+    if(order.length>1){
+      html += '<div class="sibs"><div class="sh">同一坐标共 <b>'+order.length+'</b> 件专利 · 点击切换</div>';
+      order.forEach(i=>{
+        const r = PT.rows[i];
+        html += '<div class="sib'+(i===i0?' on':'')+'" data-i="'+i+'">'+
+                '<span class="n">'+esc(nmOf(i))+'</span>'+
+                '<span class="c">被引 '+r[4]+'</span></div>';
+      });
+      html += '</div>';
+      html += '<div class="sibhint">※ 同坐标＝同一申请人多件专利，地址只精确到一栋楼</div>';
+    }
+    $('#cK').innerHTML = html;
+    $('#card').style.display = 'block';
+    $('#cK').scrollTop = 0;
+  }
+  $('#cK').addEventListener('click', e=>{
+    const d = e.target.closest('.sib');
+    if(!d) return;
+    const i = +d.dataset.i;
+    if(!isNaN(i) && i!==cardCur) cardAt(cardList, i);
+  });
+
+  const chart = echarts.init($('#chart'), null, {renderer:'canvas'});
+
+  function pass(e){
+    const {y0,y1,prov,crossOnly,sameCity}=state;
+    if(e[4]<y0||e[4]>y1) return false;
+    if(!sameCity && e[5]===e[6]) return false;
+    const ps=CP[e[5]], pt=CP[e[6]];
+    if(crossOnly && (ps<0||pt<0||ps===pt)) return false;
+    if(prov>=0 && ps!==prov && pt!==prov) return false;
+    return true;
+  }
+  function pick(){
+    const out=[];
+    for(let i=0;i<ED.rows.length && out.length<state.n;i++){
+      const e=ED.rows[i];
+      if(pass(e)) out.push(e);
+    }
+    return out;
+  }
+  function pickHot(){
+    const out=[];
+    for(let i=0;i<ED.hot.length && out.length<80;i++){
+      const e=ED.hot[i];
+      if(pass(e)) out.push(e);
+    }
+    return out;
+  }
+
+  function draw(){
+    const edges = pick();
+    const nodes = new Map();
+    for(const e of edges){
+      const ks=keyT(e[0],e[1]), kt=keyT(e[2],e[3]);
+      if(!nodes.has(ks)) nodes.set(ks,[e[0]/1000,e[1]/1000]);
+      if(!nodes.has(kt)) nodes.set(kt,[e[2]/1000,e[3]/1000]);
+    }
+    const nodeArr=[...nodes.entries()].map(([k,c])=>{
+      const list = NODE.get(k) || lookup(Math.round(c[0]*1000), Math.round(c[1]*1000));
+      const ind = list ? list.reduce((m,i)=>Math.max(m, PT.rows[i][4]), 0) : 0;
+      return {value:c, _k:k, _i:list, _ind:ind};
+    });
+    const maxInd = nodeArr.reduce((m,d)=>Math.max(m,d._ind),1);
+
+    const base = edges.map(e=>({coords:[[e[0]/1000,e[1]/1000],[e[2]/1000,e[3]/1000]], _e:e}));
+    const hot  = pickHot().map(e=>({coords:[[e[0]/1000,e[1]/1000],[e[2]/1000,e[3]/1000]], _e:e}));
+
+    const hub = nodeArr.slice().sort((a,b)=>b._ind-a._ind).slice(0,60);
+
+    const series = [
+      {type:'lines', coordinateSystem:'geo', zlevel:2, silent:true, animation:false,
+       lineStyle:{color:'rgba(95,227,255,.17)', width:0.55, curveness:0.26},
+       data:base},
+      state.glow==='on' ? {
+        type:'lines', coordinateSystem:'geo', zlevel:3,
+        effect:{show:true, period:5.2, trailLength:.28, symbol:'circle', symbolSize:2,
+                color:'#D8F8FF'},
+        lineStyle:{color:'rgba(155,242,255,.26)', width:0.85, curveness:0.26},
+        data:hot
+      } : {type:'lines', coordinateSystem:'geo', zlevel:3,
+        lineStyle:{color:'rgba(155,242,255,.26)', width:0.85, curveness:0.26}, data:hot},
+      {type:'scatter', coordinateSystem:'geo', zlevel:4, silent:true,
+       symbolSize: d => 6 + 22*Math.pow(d._ind/maxInd, .75),
+       itemStyle:{color:'rgba(120,232,255,.30)', shadowBlur:22, shadowColor:'#5FE3FF'},
+       data:hub},
+      {type:'scatter', coordinateSystem:'geo', zlevel:5,
+       symbolSize: d => 3 + 6*Math.sqrt(d._ind/maxInd),
+       itemStyle:{color:'#DCF6FF', shadowBlur:6, shadowColor:'rgba(95,227,255,.9)'},
+       emphasis:{scale:1.6, itemStyle:{color:'#FFFFFF'}},
+       data:nodeArr},
+      /* 透明命中层：光点本身太小，点击/悬浮都靠这层放大到 18px */
+      {type:'scatter', coordinateSystem:'geo', zlevel:6, symbolSize:18,
+       itemStyle:{color:'rgba(0,0,0,.001)'}, emphasis:{disabled:true},
+       data:nodeArr}
+    ];
+    state.nodes = nodeArr;
+
+    const option = {
+      backgroundColor:'transparent',
+      animation:false,
+      tooltip:{
+        trigger:'item', backgroundColor:'rgba(8,22,34,.96)', borderColor:'rgba(120,200,235,.3)',
+        borderWidth:1, padding:[9,12], textStyle:{color:'#D9E8F3', fontSize:11.5},
+        extraCssText:'box-shadow:0 8px 26px rgba(0,0,0,.55);border-radius:4px;',
+        formatter:p=>{
+          if(p.seriesType==='lines'){
+            const e=p.data._e;
+            return '<b>'+CN[e[5]]+' → '+CN[e[6]]+'</b><br>'+
+                   '<span style="color:#8FA9BE">施引年 '+e[4]+'</span>';
+          }
+          const list = p.data._i;
+          if(!list || !list.length) return '专利节点（坐标未匹配到点表）';
+          const i = topOf(list), r = PT.rows[i];
+          const o = PT.owners[r[6]] || '';
+          return '<b>'+(PT.titles[i]||o||'（无标题）')+'</b><br>'+
+                 (o?'<span style="color:#5FE3FF">'+o+'</span><br>':'')+
+                 '<span style="color:#8FA9BE">'+(CN[r[2]]||'—')+' · '+r[3]+' 年 · '+dclN(r[9])+' · 被引 '+r[4]+' 次</span>'+
+                 (list.length>1?'<br><span style="color:#5E7A91">同坐标 '+list.length+' 件专利，点击查看</span>':'');
+        }
+      },
+      geo:{
+        map:'cn', roam:true, zoom:1.02, scaleLimit:{min:0.8,max:12},
+        layoutCenter:['50%','50%'], layoutSize:'112%',
+        itemStyle:{areaColor:'rgba(10,30,46,.55)', borderColor:'rgba(72,150,190,.38)', borderWidth:0.45},
+        emphasis:{itemStyle:{areaColor:'rgba(24,80,112,.85)'},
+                  label:{show:true, color:'#9BF2FF', fontSize:10}},
+        label:{show:true, color:'rgba(150,190,215,.55)', fontSize:9,
+               formatter:p=>p.name.replace(/(省|市|自治区|特别行政区|维吾尔|壮族|回族)/g,'')},
+        select:{disabled:true}
+      },
+      series
+    };
+    chart.setOption(option, {notMerge:true});
+
+    const nCross = edges.filter(e=>CP[e[5]]!==CP[e[6]]).length;
+    $('#hud-top').innerHTML =
+      '展示 <b>'+edges.length.toLocaleString()+'</b> 条引用连线　｜　节点 <b>'+nodeArr.length.toLocaleString()+'</b>'+
+      '<br>其中跨省 <b>'+nCross.toLocaleString()+'</b> 条 · '+state.y0+'–'+state.y1+' 年'+
+      (state.prov>=0?'　｜　聚焦 <span style="color:#5FE3FF">'+PROV[state.prov]+'</span>':'');
+
+    const ft=$('#focusTag');
+    if(state.prov>=0){ ft.style.display='block'; ft.textContent='聚焦：'+PROV[state.prov]+'　✕'; }
+    else ft.style.display='none';
+  }
+
+  /* 控件 */
+  $('#nRange').oninput = e=>{ state.n=+e.target.value; $('#nV').textContent=state.n; draw(); };
+  function yr(src){
+    let a=+$('#y0').value, b=+$('#y1').value;
+    if(a>b){ if(src==='y0') b=a; else a=b; $('#y0').value=a; $('#y1').value=b; }
+    state.y0=a; state.y1=b; $('#yV').textContent=a+' – '+b; draw();
+  }
+  $('#y0').oninput=()=>yr('y0'); $('#y1').oninput=()=>yr('y1');
+  sel.onchange = e=>{ state.prov=+e.target.value; draw(); };
+  $('#crossOnly').onchange = e=>{ state.crossOnly=e.target.checked; draw(); };
+  $('#sameCity').onchange = e=>{ state.sameCity=e.target.checked; draw(); };
+  $('#glow').addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    [...$('#glow').children].forEach(x=>x.classList.toggle('on',x===b));
+    state.glow=b.dataset.v; draw();
+  });
+  $('#reset').onclick=()=>{
+    state.n=1200; state.y0=2015; state.y1=2024; state.prov=-1;
+    state.crossOnly=false; state.sameCity=false; state.glow='on';
+    $('#nRange').value=1200; $('#nV').textContent='1200';
+    $('#y0').value=2015; $('#y1').value=2024; $('#yV').textContent='2015 – 2024';
+    sel.value='-1'; $('#crossOnly').checked=false; $('#sameCity').checked=false;
+    [...$('#glow').children].forEach(x=>x.classList.toggle('on',x.dataset.v==='on'));
+    $('#card').style.display='none'; draw();
+  };
+
+  /* 交互 */
+  chart.on('click', p=>{
+    if(p.seriesType==='scatter'){
+      const list = p.data._i;
+      if(list && list.length) cardAt(list);
+      return;
+    }
+    if(p.componentType==='geo'){
+      const i=PROV.indexOf(p.name);
+      if(i>=0){ state.prov = (state.prov===i? -1 : i); sel.value=String(state.prov); draw(); }
+    }
+  });
+  $('#cardX').onclick=()=>{ $('#card').style.display='none'; };
+  /* 兜底：光点密集或缩得很小时，直接取离鼠标 16px 内最近的光点 */
+  chart.getZr().on('click', ev=>{
+    if(state.nodes && ev.target && ev.target.__hit) return;
+    const px=[ev.offsetX, ev.offsetY];
+    let best=null, bd=16;
+    for(const d of (state.nodes||[])){
+      const p = chart.convertToPixel({geoIndex:0}, d.value);
+      if(!p || !p.length) continue;
+      const dd = Math.hypot(p[0]-px[0], p[1]-px[1]);
+      if(dd<bd){ bd=dd; best=d; }
+    }
+    if(best && best._i && best._i.length) cardAt(best._i);
+  });
+  $('#focusTag').onclick=()=>{ state.prov=-1; sel.value='-1'; draw(); };
+  window.addEventListener('resize',()=>chart.resize());
+
+  const h=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(h.get('n')){ state.n=+h.get('n'); $('#nRange').value=state.n; $('#nV').textContent=state.n; }
+  if(h.get('y0')){ state.y0=+h.get('y0'); $('#y0').value=state.y0; }
+  if(h.get('y1')){ state.y1=+h.get('y1'); $('#y1').value=state.y1; }
+  $('#yV').textContent=state.y0+' – '+state.y1;
+
+  draw();
+})();
+</script>
+</body>
+</html>
+

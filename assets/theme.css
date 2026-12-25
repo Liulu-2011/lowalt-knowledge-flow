@@ -1,0 +1,171 @@
+/* ===========================================================
+   低空经济知识流动地图 —— 共用深色主题
+   配色取自航线足迹图：深海军蓝底 + 青蓝光弧 + 冷白节点
+   =========================================================== */
+:root{
+  --bg:#050B12;
+  --bg-2:#08131F;
+  --bg-3:#0B1B2A;
+  --panel:rgba(8,20,32,.86);
+  --panel-solid:#0A1826;
+  --line:rgba(120,200,235,.13);
+  --line-2:rgba(120,200,235,.24);
+  --cyan:#5FE3FF;
+  --cyan-2:#9BF2FF;
+  --cyan-dim:#3C8FA8;
+  --ink:#D9E8F3;
+  --ink-2:#8FA9BE;
+  --ink-3:#5E7A91;
+  --warm:#FFC46B;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:"PingFang SC","Microsoft YaHei","Source Han Sans SC",system-ui,sans-serif;
+  background:var(--bg); color:var(--ink);
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+a{color:inherit;text-decoration:none}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  height:52px; display:flex; align-items:center; gap:18px;
+  padding:0 22px; border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(12,28,44,.94),rgba(6,14,22,.86));
+  position:relative; z-index:20;
+}
+.brand{font-size:14px; letter-spacing:.6px; display:flex; align-items:center; gap:9px}
+.brand i{
+  width:8px;height:8px;border-radius:50%;background:var(--cyan);
+  box-shadow:0 0 10px var(--cyan),0 0 22px rgba(95,227,255,.55); display:inline-block;
+}
+.brand small{color:var(--ink-3);font-size:10.5px;letter-spacing:1.2px;margin-left:2px}
+.nav{display:flex; gap:4px; margin-left:8px}
+.nav a{
+  font-size:12px; color:var(--ink-2); padding:6px 11px; border-radius:3px;
+  border:1px solid transparent; transition:.15s;
+}
+.nav a:hover{color:var(--cyan-2); background:rgba(95,227,255,.06)}
+.nav a.on{color:#04121B; background:var(--cyan); border-color:var(--cyan)}
+.topbar .right{margin-left:auto; font-size:11px; color:var(--ink-3); letter-spacing:.3px}
+
+/* ---------- 布局 ---------- */
+.wrap{display:flex; height:calc(100vh - 52px)}
+#panel{
+  width:268px; flex:0 0 268px; height:100%; overflow-y:auto;
+  background:var(--panel); border-right:1px solid var(--line);
+  padding:18px 16px 40px; backdrop-filter:blur(6px);
+}
+#panel::-webkit-scrollbar{width:5px}
+#panel::-webkit-scrollbar-thumb{background:rgba(95,227,255,.2);border-radius:3px}
+#stage{flex:1; position:relative; min-width:0; background:
+  radial-gradient(1200px 700px at 62% 42%, #0A1B2B 0%, #050B12 62%, #03080D 100%)}
+#chart{width:100%;height:100%}
+
+/* ---------- 控件 ---------- */
+.grp{margin-bottom:15px}
+.grp>label{
+  display:flex; align-items:center; justify-content:space-between;
+  font-size:9.5px; color:var(--ink-3); letter-spacing:1.6px; margin-bottom:7px;
+}
+.grp>label b{color:var(--cyan); font-weight:600; font-size:11px; letter-spacing:0;
+  font-variant-numeric:tabular-nums}
+.btns{display:flex; gap:4px}
+.btns button{
+  flex:1; padding:6px 0; font-size:11px; cursor:pointer; font-family:inherit;
+  background:rgba(255,255,255,.02); color:var(--ink-2);
+  border:1px solid var(--line); border-radius:3px; transition:.15s;
+}
+.btns button:hover{border-color:var(--line-2); color:var(--ink)}
+.btns button.on{background:rgba(95,227,255,.14); border-color:var(--cyan-dim); color:var(--cyan-2)}
+
+input[type=range]{
+  width:100%; margin:2px 0 3px; height:14px; accent-color:var(--cyan);
+  background:transparent;
+}
+.rangeval{display:flex; justify-content:space-between; font-size:10.5px; color:var(--ink-3);
+  font-variant-numeric:tabular-nums; margin-bottom:2px}
+.rangeval b{color:var(--ink); font-weight:600}
+
+select{
+  width:100%; padding:6px 8px; font-size:11.5px; font-family:inherit;
+  background:rgba(255,255,255,.03); color:var(--ink);
+  border:1px solid var(--line); border-radius:3px; outline:none;
+}
+/* 下拉展开的面板是浏览器原生控件，必须显式给深色，否则白底浅字看不清 */
+select{ background-color:#0C1C27; color-scheme:dark; }
+select option, select optgroup{ background-color:#0C1C27; color:#DCEBF6; }
+select option:checked{ background-color:#12384E; color:#BFF4FF; }
+select:focus{border-color:var(--cyan-dim)}
+
+.pills{display:flex; flex-wrap:wrap; gap:4px; max-height:96px; overflow-y:auto;
+  border:1px solid var(--line); border-radius:3px; padding:6px}
+.pills span{font-size:10px; padding:2.5px 6px; border-radius:2px; cursor:pointer;
+  background:rgba(255,255,255,.03); color:var(--ink-2); line-height:1.3; transition:.12s}
+.pills span.on{background:rgba(95,227,255,.16); color:var(--cyan-2)}
+.pills span.dim{opacity:.3}
+
+.mini{display:flex; gap:10px; margin-top:5px}
+.mini a{font-size:10px; color:var(--ink-3); cursor:pointer; border-bottom:1px dotted rgba(120,200,235,.25)}
+.mini a:hover{color:var(--cyan)}
+
+.checks{display:flex; flex-wrap:wrap; gap:7px 12px}
+.checks label{font-size:11px; color:var(--ink-2); display:flex; align-items:center; gap:4px; cursor:pointer}
+.checks input{accent-color:var(--cyan)}
+
+.hint{font-size:9.5px; color:var(--ink-3); line-height:1.7; margin-top:6px}
+.sec{border-top:1px solid var(--line); margin:14px 0 12px}
+#reset{
+  width:100%; padding:7px; font-size:11px; font-family:inherit; cursor:pointer;
+  background:transparent; border:1px solid var(--line); border-radius:3px;
+  color:var(--ink-2); transition:.15s;
+}
+#reset:hover{border-color:var(--cyan-dim); color:var(--cyan)}
+
+/* ---------- 浮层 ---------- */
+.hud{
+  position:absolute; z-index:5; font-size:11px; color:var(--ink-2);
+  background:rgba(6,16,26,.72); border:1px solid var(--line); border-radius:4px;
+  backdrop-filter:blur(8px); padding:9px 13px; line-height:1.85;
+  pointer-events:none;
+}
+.hud b{color:var(--cyan-2); font-weight:600; font-variant-numeric:tabular-nums}
+#hud-top{left:22px; top:18px; border-left:2px solid var(--cyan)}
+#hud-legend{left:22px; bottom:44px; font-size:10px}
+#hud-legend i{display:inline-block; width:13px; height:2px; vertical-align:middle; margin-right:6px;
+  background:var(--cyan); box-shadow:0 0 6px var(--cyan)}
+#hud-legend i.dot{width:5px;height:5px;border-radius:50%}
+#note{position:absolute; left:22px; bottom:14px; font-size:9px; color:var(--ink-3);
+  max-width:620px; line-height:1.6; pointer-events:none}
+
+/* ---------- 详情卡 ---------- */
+#card{
+  position:absolute; right:20px; top:18px; width:284px; z-index:8; display:none;
+  max-height:calc(100% - 40px); overflow:auto;
+  background:rgba(8,22,34,.94); border:1px solid var(--line-2); border-radius:5px;
+  padding:14px 15px; font-size:11.5px; backdrop-filter:blur(10px);
+  box-shadow:0 10px 34px rgba(0,0,0,.5);
+}
+#card .ttl{font-size:12.5px; font-weight:600; line-height:1.55; margin-bottom:6px; padding-right:16px; color:var(--ink)}
+#card .own{font-size:11.5px; color:var(--cyan); margin-bottom:8px; line-height:1.5}
+#card .kv{color:var(--ink-2); line-height:1.95}
+#card .kv b{color:var(--ink); font-weight:600}
+#card .x{position:absolute; right:11px; top:9px; cursor:pointer; color:var(--ink-3); font-size:15px; line-height:1}
+#card .x:hover{color:var(--cyan)}
+/* 同坐标专利清单：每条可点击切换 */
+#card .sibs{margin-top:8px; padding-top:7px; border-top:1px solid rgba(120,200,235,.16)}
+#card .sh{color:var(--ink-3); margin-bottom:4px}
+#card .sib{display:flex; gap:6px; align-items:baseline; justify-content:space-between;
+  padding:3px 6px; margin-left:-6px; border-radius:3px; cursor:pointer;
+  color:var(--ink-2); border-left:2px solid transparent; transition:.12s}
+#card .sib:hover{background:rgba(95,227,255,.09); color:var(--cyan-2)}
+#card .sib.on{background:rgba(95,227,255,.13); color:var(--cyan-2); border-left-color:var(--cyan)}
+#card .sib .n{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+#card .sib .c{color:var(--ink-3); font-size:10.5px; flex:none}
+#card .sib.on .c{color:var(--cyan-dim)}
+#card .sibhint{color:#54707F; font-size:10px; margin-top:5px; line-height:1.5}
+#focusTag{
+  position:absolute; right:20px; bottom:44px; z-index:7; display:none;
+  font-size:11px; color:#04121B; background:var(--cyan); padding:6px 11px;
+  border-radius:3px; cursor:pointer; box-shadow:0 0 18px rgba(95,227,255,.4);
+}
